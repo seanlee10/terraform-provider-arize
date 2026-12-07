@@ -7,10 +7,11 @@ This guide demonstrates practical examples and use cases for managing your Arize
 1. [Getting Started](#getting-started)
 2. [User Management](#user-management)
 3. [Space Management](#space-management)
-4. [Advanced Patterns](#advanced-patterns)
-5. [Best Practices](#best-practices)
-6. [Common Workflows](#common-workflows)
-7. [Troubleshooting](#troubleshooting)
+4. [Organization Management](#organization-management)
+5. [Advanced Patterns](#advanced-patterns)
+6. [Best Practices](#best-practices)
+7. [Common Workflows](#common-workflows)
+8. [Troubleshooting](#troubleshooting)
 
 API keys aren't managed by this provider yet; use the Arize UI or `ax api-keys`.
 
@@ -253,6 +254,65 @@ To manage a membership that already exists, import it with `terraform import ari
 | `annotator` | Provide annotations and feedback |
 
 The `annotator` role follows the user's account role: users with the Annotator account role can only be annotators in spaces, and other users can't be annotators. Other role changes are made in place.
+
+---
+
+## Organization Management
+
+### Creating an Organization
+
+Creating an organization needs an account admin API key. Names are unique within the account (case-sensitive).
+
+```hcl
+resource "arize_organization" "agents" {
+  name        = "Agent Engineering"
+  description = "Organization for the Agent Engineering team"
+
+  # Destroying an organization deletes everything in it: spaces and their
+  # projects, datasets, evaluators and monitors, plus integrations, SAML IdPs
+  # and API keys.
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "arize_space" "agents_prod" {
+  name            = "agents-prod"
+  private         = false
+  organization_id = arize_organization.agents.id
+}
+```
+
+Import an existing organization with `terraform import arize_organization.agents "<organization_id>"`. The `arize_organizations` data source lists every organization the API key can access:
+
+```hcl
+data "arize_organizations" "all" {}
+
+locals {
+  org_ids = { for o in data.arize_organizations.all.organizations : o.name => o.id }
+}
+```
+
+### Organization Roles
+
+`arize_organization_member` sets an existing user's role in an organization:
+
+```hcl
+resource "arize_organization_member" "alice" {
+  organization_id = arize_organization.agents.id
+  user_id         = local.user_ids["alice@company.com"]
+  role            = "admin" # admin, member, readOnly, or annotator
+}
+```
+
+- Adding a user to a space with `arize_space_member` already adds them to the space's organization, so use `arize_organization_member` to choose the organization role or to add users without a space.
+- Destroying an `arize_organization_member` removes the user from the organization **and, per Arize's API docs, from all of its spaces**; the next plan then shows their `arize_space_member` resources to create again.
+- Custom roles aren't supported for organizations by the Arize API, and the `annotator` role follows the user's account role, as in spaces.
+- Account admins can see every organization; Arize doesn't report a role set for them, so the configured role is kept.
+- Pending invitations can't be added; apply again after the user accepts.
+- Import with `terraform import arize_organization_member.alice "<organization_id>:<user_id>"`.
+
+See [example 10](../examples/10_organizations/).
 
 ---
 

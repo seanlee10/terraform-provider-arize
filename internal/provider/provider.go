@@ -128,6 +128,8 @@ func (p *ArizeProvider) Resources(ctx context.Context) []func() resource.Resourc
 		NewSAMLIdPResource,
 		NewEvaluatorResource,
 		NewDatasetResource,
+		NewOrganizationResource,
+		NewOrganizationMemberResource,
 	}
 }
 
@@ -136,6 +138,7 @@ func (p *ArizeProvider) DataSources(ctx context.Context) []func() datasource.Dat
 		NewUsersDataSource,
 		NewRolesDataSource,
 		NewEvaluatorsDataSource,
+		NewOrganizationsDataSource,
 	}
 }
 

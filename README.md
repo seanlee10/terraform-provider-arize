@@ -2,11 +2,12 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/seanlee10/terraform-provider-arize?style=flat-square)](https://github.com/seanlee10/terraform-provider-arize/releases)
 
-Manage your Arize account infrastructure as code with Terraform. Create and manage users, spaces, custom roles, evaluators, datasets, SAML/SSO configuration, and team access with full GitOps support.
+Manage your Arize account infrastructure as code with Terraform. Create and manage users, organizations, spaces, custom roles, evaluators, datasets, SAML/SSO configuration, and team access with full GitOps support.
 
 ## Features
 
 ✅ **User Management** - Create users, query existing users, manage access  
+✅ **Organizations** - Create organizations and set members' organization roles  
 ✅ **Space Management** - Create and manage ML model monitoring spaces  
 ✅ **Team Access Control** - Assign users to spaces with role-based permissions  
 ✅ **Custom Roles** - Define custom roles and their permissions  
@@ -96,6 +97,8 @@ terraform apply
 |----------|-------------|
 | `arize_user` | Invite and manage users in your Arize account |
 | `arize_role` | Manage custom roles and their permissions |
+| `arize_organization` | Create and manage organizations |
+| `arize_organization_member` | Set a user's organization role |
 | `arize_space` | Create and manage ML monitoring spaces |
 | `arize_space_member` | Add users to spaces with role-based access |
 | `arize_saml_idp` | Configure SAML identity provider for enterprise SSO |
@@ -108,6 +111,7 @@ terraform apply
 |-------------|-------------|
 | `arize_users` | Query all users in your account |
 | `arize_roles` | Query all predefined and custom roles (including ones created in UI) |
+| `arize_organizations` | List the organizations the API key can access (including ones created in UI) |
 | `arize_evaluators` | List evaluators in a space (including ones created in UI) |
 
 API keys aren't managed by this provider yet; use the Arize UI or `ax api-keys`.
@@ -119,6 +123,12 @@ Creating an `arize_user` sends an email invitation with the Member account role.
 **Destroying an `arize_user` deactivates the user in Arize**, removing their access. Destroying one that is still invited cancels the invitation.
 
 Arize can't change a user's email, so **changing `email` replaces the user**: the old user is deactivated and the new email gets an invitation. Changes in letter case only are ignored.
+
+## Organizations
+
+`arize_organization` creates an organization (this needs an account admin API key); spaces go in it with `organization_id = arize_organization.x.id`. **Destroying an `arize_organization` deletes everything in it**: its spaces and their projects, datasets, evaluators, and monitors, and its integrations, SAML IdPs, and API keys. Protect it with `lifecycle { prevent_destroy = true }`.
+
+`arize_organization_member` gives an existing user an organization role: `admin`, `member`, `readOnly`, or `annotator` (custom roles aren't supported for organizations by the Arize API; the `annotator` rule is the same as for spaces). Destroying it removes the user from the organization **and, per Arize's API docs, all its spaces**. Adding a user to a space with `arize_space_member` already adds them to the organization, so you need `arize_organization_member` only to choose the organization role or to add users without a space. Account admins can see every organization, so Arize doesn't report a role set for them and the configured one is kept. [Example 10](examples/10_organizations/) creates a team's organization, members, and spaces.
 
 ## Space Roles
 
@@ -344,6 +354,12 @@ terraform import arize_user.alice "<user_id or pending invitation_id>"
 # Import a space
 terraform import arize_space.prod "<space_id>"
 
+# Import an organization
+terraform import arize_organization.team "<organization_id>"
+
+# Import an organization membership (organization ID : user ID)
+terraform import arize_organization_member.alice "<organization_id>:<user_id>"
+
 # Import a space membership (space ID : user ID)
 terraform import arize_space_member.alice_access "<space_id>:<user_id>"
 
@@ -380,6 +396,7 @@ Browse practical, ready-to-use examples in the [examples/](examples/) directory.
 7. **[SAML with Custom Roles](examples/07_saml_custom_roles/)** - Fine-grained permission control with custom roles
 8. **[Using Existing Roles](examples/08_using_existing_roles/)** - Query and reference roles created in Arize UI
 9. **[Evaluators](examples/09_evaluators/)** - LLM-as-judge and code evaluators with versioning
+10. **[Organizations](examples/10_organizations/)** - A team's organization, organization roles, and spaces
 
 See [examples/README.md](examples/README.md) for a detailed guide to each example.
 
