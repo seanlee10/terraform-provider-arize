@@ -13,6 +13,7 @@ Each example is a self-contained Terraform configuration in its own directory, w
 | [`07_saml_custom_roles/`](07_saml_custom_roles/) | Custom roles granted per space through SAML |
 | [`08_using_existing_roles/`](08_using_existing_roles/) | Looking up roles created in the Arize UI by name |
 | [`09_evaluators/`](09_evaluators/) | LLM-as-judge and Python code evaluators |
+| [`10_organizations/`](10_organizations/) | An organization with organization roles and spaces in it |
 
 ## Quick Start
 
@@ -200,6 +201,24 @@ terraform apply -var="space_id=<space_id>" -var="llm_integration_name=<integrati
 
 ---
 
+### 10. Organizations (`10_organizations/`)
+**What it does:** Creates an organization for a team, gives existing users organization roles, and creates the team's spaces in it.
+
+**Key concepts:**
+- `arize_organization`, protected with `prevent_destroy` (destroying it deletes everything in it)
+- `arize_organization_member` roles: `admin`, `member`, `readOnly`, `annotator`
+- Spaces created in the new organization with `organization_id`
+- The `arize_organizations` data source
+
+**To run** (needs an account admin API key):
+```bash
+cd 10_organizations
+terraform init
+terraform apply -var='admins=["alice@company.com"]' -var='members=["bob@company.com"]'
+```
+
+---
+
 ## Debugging
 
 ```bash
@@ -216,7 +235,7 @@ terraform validate && terraform fmt -check
 terraform destroy
 ```
 
-Destroying an `arize_user` deactivates the user in Arize (or cancels a pending invitation). Destroying an `arize_saml_idp` only removes it from state.
+Destroying an `arize_user` deactivates the user in Arize (or cancels a pending invitation). Destroying an `arize_saml_idp` only removes it from state. Destroying an `arize_organization` deletes everything in it; example 10 sets `prevent_destroy`, so remove that first.
 
 ## Troubleshooting
 

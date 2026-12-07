@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Terraform provider for Arize, enabling Infrastructure as Code management of Arize resources (users, custom roles, spaces, space memberships, SAML IdPs, evaluators, and datasets). It uses the Terraform Plugin Framework (Go-based) and communicates with Arize's GraphQL API, plus the REST API for custom roles.
+This is a Terraform provider for Arize, enabling Infrastructure as Code management of Arize resources (users, custom roles, organizations, organization memberships, spaces, space memberships, SAML IdPs, evaluators, and datasets). It uses the Terraform Plugin Framework (Go-based) and communicates with Arize's GraphQL API, plus the REST API for custom roles, users, organizations, and datasets.
 
 ## Architecture
 
@@ -16,8 +16,8 @@ User Terraform Config (.tf files)
 Terraform Plugin Framework
          ↓
 Provider (provider.go)
-  ├── Resources (7 total)
-  ├── Data Sources (3 total)
+  ├── Resources (9 total)
+  ├── Data Sources (4 total)
   └── Configuration (API key, endpoint)
          ↓
 GraphQL Client (internal/client/)
@@ -32,8 +32,8 @@ Arize GraphQL API (app.arize.com/graphql)
 
 **Provider & Resources** (`internal/provider/`)
 - `provider.go` - Main provider configuration, registers resources and data sources
-- `resource_*.go` - CRUD operations for: user, role, space, space_member, saml_idp, evaluator, dataset
-- `data_source_*.go` - Read-only data sources for: users, roles, evaluators
+- `resource_*.go` - CRUD operations for: user, role, organization, organization_member, space, space_member, saml_idp, evaluator, dataset
+- `data_source_*.go` - Read-only data sources for: users, roles, organizations, evaluators
 
 **GraphQL Client** (`internal/client/`)
 - `graphql.go` - HTTP client with x-api-key authentication
@@ -41,6 +41,7 @@ Arize GraphQL API (app.arize.com/graphql)
 - `mutations.go` - GraphQL write operations (CreateSpace, AssignSpaceMembership, etc.)
 - `models.go` - Data structures for users
 - `users_rest.go` - REST user CRUD (the GraphQL user mutations no longer exist)
+- `organizations.go` - REST organization CRUD and membership, GraphQL member reads
 - `rest.go`, `roles.go`, `spaces.go` - REST client (Bearer auth), custom role CRUD, and space deletion (the GraphQL `deleteSpace` mutation returns an internal server error)
 - `models_space.go` - Data structures for spaces and space members
 
@@ -108,6 +109,18 @@ Verified against the live API:
 - ModifyPlan checks new names at plan time.
 - Names match exactly first, then case-insensitively; several matches is an error. Errors list the available names and IDs.
 - REST `GET /v2/ai-integrations` filters by `name` (case-insensitive substring) and `space_id` (integrations available to that space; scopings can limit an integration to organizations or spaces), paged with `cursor` / `pagination.next_cursor`.
+
+### Organizations (`resource_organization.go`, `resource_organization_member.go`, `client/organizations.go`)
+
+Verified against the live API (REST `/v2/organizations`, beta):
+- Create/update/delete need an account admin key. Names are unique per account, case-sensitive (409 "Organization name is not available"). DELETE deletes everything in the organization; 404 once gone (GET too).
+- An unset description is returned as `""`; Read keeps a null in state. `PATCH` rejects `""` (422) and clears with `null`, so updates always send `name` and `description` (`null` for unset or `""`).
+- `POST /v2/organizations/{id}/users` upserts a member. `role` must be an object: `{"type": "PREDEFINED", "name": "ADMIN|MEMBER|READ_ONLY|ANNOTATOR"}`; the provider takes `admin`/`member`/`readOnly`/`annotator` (the GraphQL enum, as for spaces). `{"type": "CUSTOM"}` is refused (400 "Custom roles are not yet supported for organization membership"). The annotator rule matches spaces (400). Each upsert returns a new membership ID, so the resource ID is `<organization_id>:<user_id>`.
+- Invitation IDs are refused (422 "Invalid user_id format"); Create checks first, as for spaces.
+- `DELETE .../users/{user_id}` returns 404 when the user isn't a member; per the API docs it also removes the user from the organization's spaces (not tested).
+- REST has no member list, so Read uses GraphQL `AccountOrganization.accountOrganizationUsers` (role, membership, user). Account admins are listed as `ACCOUNT_ADMIN` with a null role even after an explicit add, so Read keeps the configured role for them.
+- `node(id)` on a deleted organization returns "Unauthorized access" (`UNAUTHORIZED`), not null or NOT_FOUND, so member Read checks REST `GET /v2/organizations/{id}` first.
+- `organization_id` on `arize_organization_member` takes an ID only (no name lookup, unlike `arize_space`).
 
 ### Space Roles
 
