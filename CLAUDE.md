@@ -154,6 +154,7 @@ Verified against the live API:
 - `default_org_role_id` / `default_space_role_id` and mapping `orgRole.roleId` accept only built-in names (`admin`, `member`, `readOnly`, `annotator`); custom role IDs work only in `spaceRbacRolesMap` / `projectRolesMap`.
 - `allowLoginWithDefaults: true` requires all four `default*` fields; `false` requires at least one role mapping, and each mapping needs `orgRole` unless `isAccountAdmin`.
 - `*Map` fields are `[key, value]` tuple lists; the server sorts `attributesMap` by key. Unset strings come back as `""`.
+- REST `/v2/saml-identity-providers` (alpha, from the spec; not tested, since the account has no IdP): in Arize AX, IdP create/update/delete return 403 (on-prem only), so the resource stays on GraphQL. Role mappings do work in AX: `GET/POST .../{idp_id}/role-mappings`, `PATCH/DELETE .../role-mappings/{mapping_id}`, each mapping with a server ID. POST appends at the lowest priority; delete + re-add moves a mapping to the end, and the order matters (first match wins for custom space and project roles). The REST mapping has no `account_role`; it takes `organization: {organization_id, role_id}`, `space_roles: [{space_id, role_id}]` and `project_roles` (`null` = unmanaged, `[]` = managed with none). REST IdP IDs look like the email domain (`example.com`), and may not match GraphQL IdP IDs. A separate per-mapping resource would conflict with `role_mappings` here, because `updateSAMLIdP` replaces every mapping.
 
 ### Datasets (`resource_dataset.go`, `client/datasets.go`)
 
